@@ -86,6 +86,7 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/app/src-tauri/target \
     { if [ "$RUN_MIGRATION_TESTS" = true ]; then \
         cargo test --locked --release --lib test_legacy_model_forbidden_ && \
+        cargo test --locked --release --lib test_quota_state_consistency_assertion_detects_drift && \
         cargo test --locked --release --lib modules::proxy_db::thinking_sqlite_tests::test_thinking_schema_upgrades_existing_rows; \
       fi; } && \
     cargo build --locked --release --bin antigravity-tools && \

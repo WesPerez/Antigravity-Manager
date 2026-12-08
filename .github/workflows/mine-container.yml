@@ -35,7 +35,7 @@ jobs:
         CI_SOURCE_SHA: ${{ vars.CI_SOURCE_SHA || github.sha }}
         CI_PRIMARY_REPOSITORY: ${{ vars.CI_PRIMARY_REPOSITORY || github.repository }}
       run: |
-        python3 -B ci/ci_scope.py --group migration=src-tauri/src/models/,src-tauri/src/modules/account.rs,src-tauri/src/modules/proxy_db.rs,src-tauri/Cargo.toml,src-tauri/Cargo.lock \
+        python3 -B ci/ci_scope.py --group migration=src-tauri/src/models/,src-tauri/src/modules/account.rs,src-tauri/src/modules/proxy_db.rs,src-tauri/src/proxy/token_manager.rs,src-tauri/Cargo.toml,src-tauri/Cargo.lock \
           --group updater=deploy/auto-update/ \
           --group deployment=deploy/auto-update/adapters.py,deploy/auto-update/common.py,deploy/auto-update/ci_smoke.py,docker/
     - name: Check hosted smoke environment before building
