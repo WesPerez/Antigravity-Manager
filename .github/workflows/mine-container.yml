@@ -35,9 +35,9 @@ jobs:
         CI_SOURCE_SHA: ${{ vars.CI_SOURCE_SHA || github.sha }}
         CI_PRIMARY_REPOSITORY: ${{ vars.CI_PRIMARY_REPOSITORY || github.repository }}
       run: |
-        python3 -B ci/ci_scope.py --group migration=src-tauri/src/models/,src-tauri/src/modules/account.rs,src-tauri/src/modules/proxy_db.rs,src-tauri/Cargo.toml,src-tauri/Cargo.lock,ci/ci_scope.py \
-          --group updater=deploy/auto-update/,ci/ci_scope.py \
-          --group deployment=deploy/auto-update/adapters.py,deploy/auto-update/common.py,deploy/auto-update/ci_smoke.py,docker/,ci/ci_scope.py
+        python3 -B ci/ci_scope.py --group migration=src-tauri/src/models/,src-tauri/src/modules/account.rs,src-tauri/src/modules/proxy_db.rs,src-tauri/Cargo.toml,src-tauri/Cargo.lock \
+          --group updater=deploy/auto-update/ \
+          --group deployment=deploy/auto-update/adapters.py,deploy/auto-update/common.py,deploy/auto-update/ci_smoke.py,docker/
     - name: Check hosted smoke environment before building
       run: |
         sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_SHA,GITHUB_RUN_ID,IMAGE_NAME,IMAGE_DIGEST /usr/bin/python3 -B - <<'PY'
@@ -50,30 +50,6 @@ jobs:
     - name: Test independent updater
       run: python3 -B -m unittest discover -s deploy/auto-update/tests -p 'test_*.py' -v
       if: inputs.extended == true || steps.scope.outputs.updater == 'true'
-    - name: Install Rust system dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf pkg-config libsoup-3.0-dev javascriptcoregtk-4.1 libjavascriptcoregtk-4.1-dev libnm-dev xdg-utils libclang-dev golang-go cmake clang
-        mkdir -p dist
-        test -f dist/index.html || printf '<html/>\n' > dist/index.html
-      if: inputs.extended == true || steps.scope.outputs.migration == 'true'
-    - name: Set up Rust toolchain and cache
-      uses: dtolnay/rust-toolchain@stable
-      if: inputs.extended == true || steps.scope.outputs.migration == 'true'
-    - name: Cache Rust dependencies
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: src-tauri
-        save-if: ${{ (vars.CI_SOURCE_EVENT || github.event_name) != 'pull_request' }}
-        cache-workspace-crates: true
-      if: inputs.extended == true || steps.scope.outputs.migration == 'true'
-    - name: Test Rust account and SQLite migrations
-      run: |
-        cd src-tauri
-        cargo test --lib test_legacy_model_forbidden_quota_migrates_on_load
-        cargo test --lib modules::account::tests::test_legacy_model_forbidden_preserves_manual_disabled_intent
-        cargo test --lib modules::proxy_db::thinking_sqlite_tests::test_thinking_schema_upgrades_existing_rows
-      if: inputs.extended == true || steps.scope.outputs.migration == 'true'
     - name: Package independent updater
       run: python3 -B deploy/auto-update/package.py --output "$RUNNER_TEMP/auto-update.tar.gz"
     - name: Set up Docker Buildx
@@ -84,8 +60,8 @@ jobs:
       uses: actions/cache@v4
       with:
         path: .ci-build-cache
-        key: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock', 'docker/Dockerfile') }}-${{ github.sha }}
-        restore-keys: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock', 'docker/Dockerfile') }}-
+        key: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+        restore-keys: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
     - name: Share dependency and compiler caches with BuildKit
       uses: reproducible-containers/buildkit-cache-dance@5b81f4d29dc8397a7d341dba3aeecc7ec54d6361
       with:
@@ -109,6 +85,7 @@ jobs:
         push: true
         build-args: |
           USE_MIRROR=false
+          RUN_MIGRATION_TESTS=${{ inputs.extended == true || steps.scope.outputs.migration == 'true' }}
         tags: |
           ${{ env.IMAGE_NAME }}:mine-${{ github.sha }}
         labels: |

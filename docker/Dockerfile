@@ -21,7 +21,7 @@ COPY src-tauri/icons ./src-tauri/icons
 RUN npm run build
 
 # --- Backend Build Stage ---
-FROM rust:1-slim-bookworm AS backend-builder
+FROM rust:1.100.1-slim-bookworm AS backend-builder
 ARG USE_MIRROR=auto
 
 # Conditionally use Aliyun mirror for APT
@@ -34,7 +34,7 @@ RUN if [ "$USE_MIRROR" = "true" ] || ( [ "$USE_MIRROR" = "auto" ] && ! timeout 3
     fi
 
 # Install build dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     build-essential \
     curl \
@@ -80,10 +80,15 @@ COPY --from=frontend-builder /app/dist ./dist
 
 # Build the Rust backend in release mode (with BuildKit cache)
 WORKDIR /app/src-tauri
+ARG RUN_MIGRATION_TESTS=true
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/root/.cargo/git \
     --mount=type=cache,target=/app/src-tauri/target \
-    cargo build --release --bin antigravity-tools && \
+    { if [ "$RUN_MIGRATION_TESTS" = true ]; then \
+        cargo test --locked --release --lib test_legacy_model_forbidden_ && \
+        cargo test --locked --release --lib modules::proxy_db::thinking_sqlite_tests::test_thinking_schema_upgrades_existing_rows; \
+      fi; } && \
+    cargo build --locked --release --bin antigravity-tools && \
     cp target/release/antigravity-tools /tmp/antigravity-tools
 
 # --- Final Runtime Stage ---
@@ -101,7 +106,7 @@ RUN if [ "$USE_MIRROR" = "true" ] || ( [ "$USE_MIRROR" = "auto" ] && ! timeout 3
     fi
 
 # Install runtime dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
     curl \
     libssl3 \
