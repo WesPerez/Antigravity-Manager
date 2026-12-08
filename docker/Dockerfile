@@ -78,16 +78,18 @@ COPY src/locales ./src/locales
 # Copy frontend dist from builder so Tauri can embed it
 COPY --from=frontend-builder /app/dist ./dist
 
-# Build the Rust backend in release mode (with BuildKit cache)
+# Test the local crate without costly optimization; keep release dependencies cached.
+# The production binary retains the default optimized release profile.
 WORKDIR /app/src-tauri
 ARG RUN_MIGRATION_TESTS=true
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/root/.cargo/git \
     --mount=type=cache,target=/app/src-tauri/target \
     { if [ "$RUN_MIGRATION_TESTS" = true ]; then \
-        cargo test --locked --release --lib test_legacy_model_forbidden_ && \
-        cargo test --locked --release --lib test_quota_state_consistency_assertion_detects_drift && \
-        cargo test --locked --release --lib modules::proxy_db::thinking_sqlite_tests::test_thinking_schema_upgrades_existing_rows; \
+        cargo test --locked --release --config 'profile.release.package.antigravity-tools.opt-level=0' --lib -- \
+          test_legacy_model_forbidden_ \
+          test_quota_state_consistency_assertion_detects_drift \
+          modules::proxy_db::thinking_sqlite_tests::test_thinking_schema_upgrades_existing_rows; \
       fi; } && \
     cargo build --locked --release --bin antigravity-tools && \
     cp target/release/antigravity-tools /tmp/antigravity-tools

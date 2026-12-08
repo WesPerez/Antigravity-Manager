@@ -57,18 +57,19 @@ jobs:
       id: buildx
     - name: Restore Rust compiler cache for the image
       id: image-cache
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
-        path: .ci-build-cache
-        key: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
-        restore-keys: antigravity-build-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
-    - name: Share dependency and compiler caches with BuildKit
-      uses: reproducible-containers/buildkit-cache-dance@5b81f4d29dc8397a7d341dba3aeecc7ec54d6361
-      with:
-        dockerfile: docker/Dockerfile
-        cache-dir: .ci-build-cache
-        skip-extraction: ${{ steps.image-cache.outputs.cache-hit == 'true' }}
-        builder: ${{ steps.buildx.outputs.name }}
+        path: .ci-build-cache/cache.tgz
+        key: antigravity-build-v2-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+        restore-keys: antigravity-build-v2-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-
+    - name: Inject compressed dependency and compiler caches into BuildKit
+      if: steps.image-cache.outputs.cache-matched-key != ''
+      env:
+        BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+      run: |
+        docker buildx build --builder "$BUILDER_NAME" --file ci/Dockerfile.cache \
+          --target inject --no-cache .ci-build-cache
+        rm .ci-build-cache/cache.tgz
     - name: Log in to GHCR
       uses: docker/login-action@v3
       with:
@@ -139,3 +140,20 @@ jobs:
       env:
         IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
       run: docker buildx imagetools create --tag "$IMAGE_NAME:mine" "$IMAGE_NAME@$IMAGE_DIGEST"
+    - name: Export compressed dependency and compiler caches
+      id: cache-export
+      continue-on-error: true
+      if: ${{ !cancelled() && (steps.image.outcome == 'success' || steps.image.outcome == 'failure') && steps.image-cache.outputs.cache-hit != 'true' }}
+      env:
+        BUILDER_NAME: ${{ steps.buildx.outputs.name }}
+      run: |
+        mkdir -p .ci-build-cache
+        docker buildx build --builder "$BUILDER_NAME" --file ci/Dockerfile.cache \
+          --target export --no-cache --output type=local,dest=.ci-build-cache .ci-build-cache
+    - name: Save completed compiler cache
+      continue-on-error: true
+      if: ${{ !cancelled() && steps.cache-export.outcome == 'success' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .ci-build-cache/cache.tgz
+        key: antigravity-build-v2-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}

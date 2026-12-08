@@ -1,0 +1,18 @@
+# Keep cache data compressed outside the cache mounts. Never --load a target image.
+FROM busybox:1.37.0 AS inject
+RUN --mount=type=bind,source=cache.tgz,target=/cache.tgz \
+    --mount=type=cache,id=/root/.npm,target=/root/.npm \
+    --mount=type=cache,id=/root/.cargo/registry,target=/root/.cargo/registry \
+    --mount=type=cache,id=/root/.cargo/git,target=/root/.cargo/git \
+    --mount=type=cache,id=/app/src-tauri/target,target=/app/src-tauri/target \
+    tar -xzf /cache.tgz -C /
+
+FROM busybox:1.37.0 AS extract
+RUN --mount=type=cache,id=/root/.npm,target=/root/.npm \
+    --mount=type=cache,id=/root/.cargo/registry,target=/root/.cargo/registry \
+    --mount=type=cache,id=/root/.cargo/git,target=/root/.cargo/git \
+    --mount=type=cache,id=/app/src-tauri/target,target=/app/src-tauri/target \
+    mkdir -p /out && \
+    tar -czf /out/cache.tgz -C / root/.npm root/.cargo/registry root/.cargo/git app/src-tauri/target
+FROM scratch AS export
+COPY --from=extract /out/ /
