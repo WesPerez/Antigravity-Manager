@@ -10,3 +10,4 @@ src-tauri/bin/
 .vscode/
 .idea/
 .DS_Store
+.ci-build-cache

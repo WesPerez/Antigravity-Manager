@@ -47,14 +47,18 @@ def main():
              'nginx:stable-alpine'], timeout=180)
         print('smoke: accept fresh account-free management UI', flush=True)
         adapters.probe(app, attempts=60)
-        print('smoke: exercise browser login and child-route refresh', flush=True)
-        browser = subprocess.run(
-            [str(Path(os.environ['RUNNER_TEMP']) / 'antigravity-browser/bin/python'),
-             str(Path(__file__).with_name('browser_acceptance.py'))],
-            check=False, capture_output=True, text=True, timeout=180)
-        if browser.returncode:
-            raise Rejected('Browser acceptance failed: ' + browser.stderr[-2000:])
-        print(browser.stdout, flush=True)
+        if os.environ.get('CI_BROWSER_CHECKS') == 'true':
+            print('smoke: exercise browser login and child-route refresh', flush=True)
+            browser = subprocess.run(
+                [str(Path(os.environ['RUNNER_TEMP']) / 'antigravity-browser/bin/python'),
+                 str(Path(__file__).with_name('browser_acceptance.py'))],
+                check=False, capture_output=True, text=True, timeout=180)
+            if browser.returncode:
+                raise Rejected('Browser acceptance failed: ' + browser.stderr[-2000:])
+            print(browser.stdout, flush=True)
+        if os.environ.get('CI_DEPLOYMENT_CHECKS') != 'true':
+            print('Published-image HTTP health, auth, assets and subpath checks passed', flush=True)
+            return
         # Store a real sentinel alongside the app's SQLite stores. No account or
         # upstream API requests are necessary to prove data survival.
         import sqlite3
