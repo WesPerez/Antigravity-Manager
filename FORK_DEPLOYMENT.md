@@ -123,7 +123,7 @@ The workflow follows WorkBuddy Hub's topic reconstruction, using this project's 
    保留原错误证据，不假定额度可读就能生成。使用完的临时资源按归属收口，Docker 镜像仅保
    实际运行版本，使用统一回收器及三分钟观察宽限，不另建镜像备份或清理器。
    Keep auditable acceptance records and follow the host's current-image-only retention contract.
-9. **同步服务器源码。** 最终分支发布后在 `/root/antigravity-manager-repo` fetch，
+9. **同步服务器源码。** 最终分支发布后在 `/root/Antigravity-Manager` fetch，
    核对未提交内容及其他工作树占用，将干净规范目录指向已确认的 `origin/MINE` 最终 SHA；
    验证本地 HEAD、远端分支、干净工作区和纯上游 `main`。将源码 SHA 与运行镜像 SHA 分开记录。
    Synchronize the canonical checkout after publication and verify source and runtime identities separately.
