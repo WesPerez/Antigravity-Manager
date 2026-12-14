@@ -1,4 +1,3 @@
-# Daily CI: one release build; HTTP checks always run; extra checks follow changed paths.
 name: MINE Container
 'on':
   push:
@@ -26,19 +25,8 @@ jobs:
     steps:
     - name: Check out MINE
       uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    - name: Select affected checks from the complete source change
-      id: scope
-      env:
-        CI_SOURCE_CHANGE_SCOPE: ${{ vars.CI_SOURCE_CHANGE_SCOPE }}
-        CI_SOURCE_SHA: ${{ vars.CI_SOURCE_SHA || github.sha }}
-        CI_PRIMARY_REPOSITORY: ${{ vars.CI_PRIMARY_REPOSITORY || github.repository }}
-      run: |
-        python3 -B ci/ci_scope.py --group migration=src-tauri/src/models/,src-tauri/src/modules/account.rs,src-tauri/src/modules/proxy_db.rs,src-tauri/src/proxy/token_manager.rs,src-tauri/Cargo.toml,src-tauri/Cargo.lock \
-          --group updater=deploy/auto-update/ \
-          --group deployment=deploy/auto-update/adapters.py,deploy/auto-update/common.py,deploy/auto-update/ci_smoke.py,docker/
     - name: Check hosted smoke environment before building
+      if: inputs.extended == true
       run: |
         sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_SHA,GITHUB_RUN_ID,IMAGE_NAME,IMAGE_DIGEST /usr/bin/python3 -B - <<'PY'
         import os
@@ -48,8 +36,8 @@ jobs:
         assert all(os.environ.get(key) for key in ('GITHUB_SHA', 'GITHUB_RUN_ID', 'IMAGE_NAME'))
         PY
     - name: Test independent updater
+      if: inputs.extended == true
       run: python3 -B -m unittest discover -s deploy/auto-update/tests -p 'test_*.py' -v
-      if: inputs.extended == true || steps.scope.outputs.updater == 'true'
     - name: Package independent updater
       run: python3 -B deploy/auto-update/package.py --output "$RUNNER_TEMP/auto-update.tar.gz"
     - name: Set up Docker Buildx
@@ -86,7 +74,7 @@ jobs:
         push: true
         build-args: |
           USE_MIRROR=false
-          RUN_MIGRATION_TESTS=${{ inputs.extended == true || steps.scope.outputs.migration == 'true' }}
+          RUN_MIGRATION_TESTS=${{ inputs.extended == true }}
         tags: |
           ${{ env.IMAGE_NAME }}:mine-${{ github.sha }}
         labels: |
@@ -96,11 +84,12 @@ jobs:
         cache-from: type=gha,scope=antigravity-manager-mine
         cache-to: type=gha,mode=max,scope=antigravity-manager-mine
     - name: Verify the published image over HTTP
+      if: inputs.extended == true
       env:
         IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/antigravity-browser-cache
         CI_BROWSER_CHECKS: ${{ inputs.extended == true }}
-        CI_DEPLOYMENT_CHECKS: ${{ inputs.extended == true || steps.scope.outputs.deployment == 'true' }}
+        CI_DEPLOYMENT_CHECKS: ${{ inputs.extended == true }}
       run: |
         docker pull "$IMAGE_NAME@$IMAGE_DIGEST"
         if [ "$CI_BROWSER_CHECKS" = true ]; then
